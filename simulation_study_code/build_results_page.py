@@ -1,6 +1,11 @@
-"""Rebuild the embedded data in index.html from stitched agg.csv files.
+"""Rebuild the data embedded in the interactive results page from the agg.csv files.
 
-Usage:  python3 build_results_page.py index.html out.html --study12 agg12.csv [--study3 agg3.csv]
+Optional: not needed to reproduce any result reported in the paper or supplement.
+Requires Python 3 with pandas. From simulation_study_code/:
+
+  python3 build_results_page.py ../simulation_study_results/interactive_results.html out.html \
+      --study12 <agg.csv for study12> [--study3 <agg.csv for study3>]
+
 Any study whose agg file is not given keeps its current embedded data.
 """
 import argparse, json, re

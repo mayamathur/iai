@@ -6,7 +6,7 @@ This repository contains all code required to reproduce the applied example and 
 
 ## Applied example
 
-The dataset on sexual identity can be accessed after an approved ethics application to the [Steering Committee of the Stockholm Public Health Cohort](https://www.ces.regionstockholm.se/projekt-och-uppdrag/halsa-stockholm/SPHC-data). Code to reproduce this example is [here](https://github.com/willizhang/incomplete-auxiliary-variable-in-imputation/tree/main).
+The dataset on sexual identity can be accessed after an approved ethics application to the [Steering Committee of the Stockholm Public Health Cohort](https://www.ces.regionstockholm.se/projekt-och-uppdrag/halsa-stockholm/SPHC-data). Code to reproduce this example is [here](https://github.com/willizhang/applied_example) (archived on Zenodo: [doi:10.5281/zenodo.23035933](https://doi.org/10.5281/zenodo.23035933)).
 
 ## Simulation study
 
@@ -26,9 +26,11 @@ Each zip file contains two files:
 
 `DATA_DICTIONARY.md` defines the variables in both files. The per-job results files written by the cluster are not included, because `stitched.csv` contains all of their rows. Rerunning the pipeline below regenerates the per-job files, `stitched.csv`, and `agg.csv`.
 
+`simulation_study_results/interactive_results.html` is a self-contained web page for browsing the scenario-level results of both studies interactively (also hosted at [mayamathur.com/mia-simulations](https://www.mayamathur.com/mia-simulations/)). Its data are embedded from the two `agg.csv` files by the optional Python script `build_results_page.py` (see "Rebuilding the interactive results page" below). The page is a convenience only; every result reported in the paper and supplement comes from `agg.csv`.
+
 ### Directory structure
 
-All code is in `simulation_study/`; scripts must be run with that directory as the working directory. Results are written to `simulation_study/results/<study>/`, which the scripts create.
+All code is in `simulation_study_code/`; scripts must be run with that directory as the working directory. Results are written to `simulation_study_code/results/<study>/`, which the scripts create.
 
 | File | Purpose |
 |---|---|
@@ -44,6 +46,7 @@ All code is in `simulation_study/`; scripts must be run with that directory as t
 | `run_one_scenario_local_IAI.R` | Standalone script to run a few reps of one scenario on a personal computer. |
 | `record_package_versions_IAI.R` | Installs any missing packages and records the R, package, and JAGS versions of the computing environment. |
 | `DATA_DICTIONARY.md` | Defines the variables in the results files `agg.csv` and `stitched.csv`. |
+| `build_results_page.py` | Optional Python script that embeds the scenario-level results (`agg.csv`) in the interactive results page. Not needed to reproduce any reported result. |
 
 In the code, the variables X1, X2, W1, and Y of the paper are named C, A, D (or W01), and B, respectively; `helper_IAI.R` lists the correspondence between DAG labels in the code and in the paper. Estimation methods are labeled `gold` (benchmark analysis of the full data before missingness), `CC` (complete-case analysis), `MICE-std` (multiple imputation by chained equations), `IPW-nm` (inverse-probability weighting under a no-self-censoring model), `mia-pkg-ice` (MIA plug-in estimator), and `mia-tmle` (MIA targeted maximum likelihood estimator). The code also implements `Am-std` (multiple imputation under a joint normal model via Amelia), which is not run in the paper's scenarios.
 
@@ -68,13 +71,13 @@ The simulations were run in R 4.3.2 on Stanford's Sherlock cluster (SLURM), with
 | tmle | 2.1.1 |
 | SuperLearner | 2.0-29 |
 
-These are also recorded in `simulation_study/package_versions.csv`. `load_sim_packages()` in `config_IAI.R` installs any missing packages; miapack is installed from GitHub (`stmcg/miapack`). To install the exact miapack version used, run `remotes::install_github("stmcg/miapack@06fd66a88e38ab3ae63709e9b6bf58cab7dd7e3a")`.
+These are also recorded in `simulation_study_code/package_versions.csv`. The optional script `build_results_page.py` additionally requires Python 3 with pandas. `load_sim_packages()` in `config_IAI.R` installs any missing packages; miapack is installed from GitHub (`stmcg/miapack`). To install the exact miapack version used, run `remotes::install_github("stmcg/miapack@06fd66a88e38ab3ae63709e9b6bf58cab7dd7e3a")`.
 
 ### How to rerun the simulation study
 
 The full study is computationally intensive: each scenario has 1,000 reps, and the MIA plug-in estimator uses 1,000 bootstrap reps per dataset for its CIs. Each sbatch job uses 16 cores. The number of reps per job and the wall-time limit are set by `reps_per_job()` and `jobtime_per_scen()` in `config_IAI.R`; the limits (3–6 hours for W of dimension 1 and 10 hours for W of dimension 10) include extra time for multiple imputation. In the reported results, Studies 1–2 comprised 3,640 sbatch jobs and Study 3 comprised 928, plus the replacement jobs described under "Jobs that time out." After those runs, `reps_per_job()` was changed to allow at most 50 reps per job for scenarios with multiple imputation and N ≥ 2,000, so the current configuration writes 3,864 and 1,056 jobs, respectively. Because each job's seed depends on its job number (see "Random seeds"), a rerun under the current configuration reproduces the reported results up to Monte Carlo error, not digit for digit. `genSbatch_IAI.R` is specific to SLURM; cluster settings (partition, modules, memory, and wall time) are in `config_IAI.R` and would need to be adapted for other systems.
 
-From `simulation_study/` on the cluster:
+From `simulation_study_code/` on the cluster:
 
 1. `bash run_all_IAI.sh submit all` records package versions, then writes and submits the sbatch jobs for both studies. For each study, this writes `results/<study>/scen_params.csv` (the scenario grid) and `results/<study>/sbatch_files/`. Each job writes one file to `results/<study>/long_results/` and its SLURM logs to `results/<study>/logs/`.
 2. After all jobs have finished, `bash run_all_IAI.sh stitch all` writes `results/<study>/stitched/stitched.csv` (one row per scenario, rep, and method) and `results/<study>/stitched/agg.csv` (one row per scenario and method; the results reported in the paper). `DATA_DICTIONARY.md` defines their variables. It also lists any jobs that did not write results in `results/<study>/missed_job_nums.csv`; see "Jobs that time out" for how to rerun them, after which step 2 should be repeated.
@@ -98,4 +101,15 @@ Each sbatch job uses a seed determined by its study and job number (`job_seed()`
 
 ### Running one scenario locally
 
-`run_one_scenario_local_IAI.R` runs a few reps of one scenario sequentially, without a cluster, and prints bias and coverage by method. It uses the same data-generating mechanisms and estimators as the full study. Choose the study, scenario, and number of reps in the settings at the top of the script, then run `Rscript run_one_scenario_local_IAI.R` from `simulation_study/` (equivalently, `bash run_all_IAI.sh test`). By default it skips the bootstrap CIs for the MIA plug-in estimator, which dominate run time; set `fast.mode = FALSE` to include them.
+`run_one_scenario_local_IAI.R` runs a few reps of one scenario sequentially, without a cluster, and prints bias and coverage by method. It uses the same data-generating mechanisms and estimators as the full study. Choose the study, scenario, and number of reps in the settings at the top of the script, then run `Rscript run_one_scenario_local_IAI.R` from `simulation_study_code/` (equivalently, `bash run_all_IAI.sh test`). By default it skips the bootstrap CIs for the MIA plug-in estimator, which dominate run time; set `fast.mode = FALSE` to include them.
+
+### Rebuilding the interactive results page
+
+From `simulation_study_code/`, with the two `agg.csv` files unzipped from `simulation_study_results/` (or regenerated by step 2 above):
+
+```
+python3 build_results_page.py ../simulation_study_results/interactive_results.html out.html \
+  --study12 "<path to agg.csv for study12>" --study3 "<path to agg.csv for study3>"
+```
+
+This replaces the data embedded in the page with the rows of the given files and writes the result to `out.html`; a study whose file is omitted keeps its current data. Applied to the provided `agg.csv` files, it reproduces `interactive_results.html` exactly.
